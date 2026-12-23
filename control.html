@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Draft Control</title>
+<style>
+body{margin:0;padding:10px;background:#0f172a;color:#e5e7eb;font:13px 'Segoe UI',Arial,sans-serif}
+#bar{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+#now{flex:1;padding:8px 10px;border-radius:8px;background:#422006;border:1px solid #facc15;font-weight:700}
+.btn{padding:8px 10px;border:0;border-radius:6px;background:#475569;color:#fff;cursor:pointer;font-size:12px}
+.btn.d{background:#b91c1c}
+#teams{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.team h4{margin:0 0 4px;text-align:center;padding:4px;border-radius:6px;font-size:12px}
+.blue h4{background:#1d4ed8}.red h4{background:#b91c1c}
+.lbl{font-size:10px;color:#94a3b8;margin:6px 0 3px}
+.row{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.s{position:relative;aspect-ratio:3/4;border:2px solid #334155;border-radius:6px;background:#1e293b center top/cover no-repeat;cursor:pointer;overflow:hidden}
+.s.ban{aspect-ratio:16/10}.s.ban.f{filter:grayscale(1)}
+.s.sel{border-color:#facc15;box-shadow:0 0 8px #facc15}
+.s span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);font-size:9px;text-align:center;padding:1px;white-space:nowrap;overflow:hidden}
+.s i{position:absolute;top:1px;left:3px;font:700 9px Arial;color:#cbd5e1;text-shadow:0 0 3px #000}
+input{width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid #334155;background:#0b1220;color:#fff;margin:10px 0 6px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:5px;max-height:300px;overflow:auto}
+.h{cursor:pointer;text-align:center;font-size:10px;line-height:1.2}
+.h img{width:100%;aspect-ratio:1;object-fit:cover;object-position:top;border-radius:6px;display:block;background:#1e293b;border:2px solid transparent}
+.h:hover img{border-color:#3b82f6}
+.h.used{opacity:.3;filter:grayscale(1);cursor:not-allowed}
+.h.used:hover img{border-color:transparent}
+#match{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+#match input{margin:0}#match #dur{width:64px}
+#match .btn{white-space:nowrap}
+#clock{font:700 18px Arial;min-width:34px;text-align:center}
+</style></head><body>
+<div id="bar"><div id="now"></div><button class="btn" id="undo">↩ Undo</button><button class="btn" id="clr">Kosongkan</button><button class="btn d" id="rst">Reset</button></div>
+<div id="match"><input id="tb" maxlength="22" placeholder="Nama tim BLUE"><button class="btn" id="swap">⇄ Tukar</button><input id="tr" maxlength="22" placeholder="Nama tim RED"></div>
+<div id="match"><span>Timer (detik)</span><input id="dur" type="number" min="5" max="120" value="50"><button class="btn" id="go">▶ Mulai</button><button class="btn" id="stop">■ Stop</button><span id="clock"></span></div>
+<div id="teams"></div>
+<input id="q" placeholder="Cari hero... (Enter = pilih yang pertama)">
+<div id="grid"></div>
+<script>
+const HEROES="Miya,Balmond,Saber,Alice,Nana,Tigreal,Alucard,Karina,Akai,Franco,Bane,Bruno,Clint,Rafaela,Eudora,Zilong,Fanny,Layla,Minotaur,Lolita,Hayabusa,Freya,Gord,Natalia,Kagura,Chou,Sun,Alpha,Ruby,Yi Sun-shin,Moskov,Johnson,Cyclops,Estes,Hilda,Aurora,Lapu-Lapu,Vexana,Roger,Karrie,Gatotkaca,Harley,Irithel,Grock,Argus,Odette,Lancelot,Diggie,Hylos,Zhask,Helcurt,Pharsa,Lesley,Jawhead,Angela,Gusion,Valir,Martis,Uranus,Hanabi,Chang'e,Kaja,Selena,Aldous,Claude,Vale,Leomord,Lunox,Hanzo,Belerick,Kimmy,Thamuz,Harith,Minsitthar,Kadita,Faramis,Badang,Khufra,Granger,Guinevere,Esmeralda,Terizla,X.Borg,Ling,Dyrroth,Lylia,Baxia,Masha,Wanwan,Silvanna,Cecilion,Carmilla,Atlas,Popol and Kupa,Yu Zhong,Luo Yi,Benedetta,Khaleed,Barats,Brody,Yve,Mathilda,Paquito,Gloo,Beatrix,Phoveus,Natan,Aulus,Aamon,Valentina,Edith,Floryn,Yin,Melissa,Xavier,Julian,Fredrinn,Joy,Novaria,Arlott,Ixia,Nolan,Cici,Chip,Zhuxin,Suyou,Lukas,Kalea,Zetian,Obsidia,Sora,Marcel,Hirara".split(",");
+// key: b/r (tim) + b/p (ban/pick) + index. Urutan bisa diubah di sini.
+const ORDER=["bb0","rb0","bb1","rb1","bb2","rb2","bp0","rp0","rp1","bp1","bp2","rp2",
+             "rb3","bb3","rb4","bb4","rp3","bp3","bp4","rp4"];
+const file=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'');
+const label=k=>(k[0]=='b'?'BLUE ':'RED ')+(k[1]=='b'?'BAN ':'PICK ')+(+k.slice(2)+1);
+let S={},cur=ORDER[0],hist=[],skew=0;   // cur = null kalau draft sudah selesai
+const $=id=>document.getElementById(id);
+const used=h=>ORDER.some(k=>S[k]===h);
+const startTimer=()=>{S._end=Date.now()+skew+(+$('dur').value||50)*1000};
+// kalau timer sedang jalan, ulang untuk giliran berikutnya
+const nextTurn=()=>{if(S._end){if(cur)startTimer();else delete S._end}};
+let PIN='';try{PIN=localStorage.getItem('pin')||''}catch(e){}
+const save=()=>{S._cur=cur;fetch('/state',{method:'POST',headers:{'X-Pin':PIN},body:JSON.stringify(S)}).then(r=>{
+  if(r.status==401){PIN=prompt('Masukkan PIN operator:')||'';try{localStorage.setItem('pin',PIN)}catch(e){}if(PIN)save()}})};
+const nextEmpty=from=>ORDER.slice(ORDER.indexOf(from)+1).find(k=>!S[k])||ORDER.find(k=>!S[k])||null;
+fetch('/state').then(r=>{skew=(+r.headers.get('X-Now')||Date.now())-Date.now();return r.json()}).then(j=>{S=j;cur=ORDER.find(k=>!S[k])||null;draw();save()});
+function draw(){
+  $('now').textContent=cur?'Giliran: '+label(cur):'Draft selesai (klik slot untuk mengganti)';
+  [['tb','b'],['tr','r']].forEach(([id,k])=>{if(document.activeElement!==$(id))$(id).value=S['_t'+k]||''});
+  drawGrid();
+  const w=document.getElementById('teams');w.innerHTML='';
+  [['b','BLUE TEAM','blue'],['r','RED TEAM','red']].forEach(([t,name,cls])=>{
+    const box=document.createElement('div');box.className='team '+cls;box.innerHTML='<h4>'+name+'</h4>';
+    [['b','BAN'],['p','PICK']].forEach(([k,lb])=>{
+      box.insertAdjacentHTML('beforeend','<div class="lbl">'+lb+'</div>');
+      const row=document.createElement('div');row.className='row';
+      for(let i=0;i<5;i++){const key=t+k+i,d=document.createElement('div');
+        d.className='s '+(k=='b'?'ban f':'pick')+(key==cur?' sel':'');
+        if(S[key])d.style.backgroundImage="url(heroes/"+file(S[key])+".png)";
+        d.innerHTML='<i>'+(i+1)+'</i>'+(S[key]?'<span>'+S[key]+'</span>':'');
+        d.onclick=()=>{cur=key;save();draw()};row.appendChild(d);}
+      box.appendChild(row);});
+    w.appendChild(box);});
+}
+function pick(h){if(!cur||used(h))return;   // satu hero hanya bisa dipakai sekali
+  hist.push({k:cur,p:S[cur]});S[cur]=h;cur=nextEmpty(cur);nextTurn();save();draw()}
+function drawGrid(){
+  const q=$('q').value.toLowerCase(),g=$('grid'),top=g.scrollTop;g.innerHTML='';
+  HEROES.filter(h=>h.toLowerCase().includes(q)).forEach(h=>{
+    const d=document.createElement('div');d.className='h'+(used(h)?' used':'');
+    d.innerHTML='<img src="heroes/'+file(h)+'.png" loading="lazy">'+h;d.onclick=()=>pick(h);g.appendChild(d);});
+  g.scrollTop=top;
+}
+$('q').oninput=drawGrid;
+$('q').onkeydown=e=>{if(e.key=='Enter'){const f=document.querySelector('#grid .h:not(.used)');if(f){e.target.value='';f.click();drawGrid()}}};
+$('undo').onclick=()=>{const u=hist.pop();if(!u)return;
+  if(u.p===undefined)delete S[u.k];else S[u.k]=u.p;cur=u.k;nextTurn();save();draw()};
+$('clr').onclick=()=>{if(!cur||!S[cur])return;hist.push({k:cur,p:S[cur]});delete S[cur];save();draw()};
+// reset draft, nama tim tetap
+$('rst').onclick=()=>{if(confirm('Reset semua pick & ban?')){S={_tb:S._tb,_tr:S._tr};hist=[];cur=ORDER[0];save();draw()}};
+['tb','tr'].forEach(id=>$(id).onchange=e=>{S['_'+id]=e.target.value.trim();save()});
+$('swap').onclick=()=>{[S._tb,S._tr]=[S._tr||'',S._tb||''];save();draw()};
+$('go').onclick=()=>{if(cur){startTimer();save()}};
+$('stop').onclick=()=>{delete S._end;save()};
+setInterval(()=>{$('clock').textContent=S._end?Math.max(0,Math.ceil((S._end-Date.now()-skew)/1000)):''},200);
+draw();
+</script></body></html>

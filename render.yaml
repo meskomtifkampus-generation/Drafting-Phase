@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: mcl-draft
+    runtime: python
+    plan: free
+    buildCommand: echo build
+    startCommand: python server.py
+    envVars:
+      - key: PIN
+        sync: false

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Draft Overlay</title>
+<style>
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:transparent}
+#stage{position:relative;width:1920px;height:1080px}
+#frame{position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:2}
+.slot{position:absolute;z-index:1;overflow:hidden;opacity:0;background:#0a2150}
+.slot.on{opacity:1;animation:enter .8s cubic-bezier(.2,.9,.25,1.1) both}
+.pick{width:122px;height:200px;top:811px;border-radius:20px}
+.ban{width:108px;height:63px;top:653px}
+.slot img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block;transform-origin:50% 20%;animation:drift 8s ease-in-out infinite alternate}
+.ban img{filter:grayscale(1) brightness(.6);animation:none}
+.slot::after{content:"";position:absolute;inset:-20% -60%;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.35) 50%,transparent 60%);transform:translateX(-100%);animation:shine 6s ease-in-out infinite;pointer-events:none}
+.ban::after{display:none}
+.ban.on::before{content:"";position:absolute;inset:0;z-index:3;background:linear-gradient(to top right,transparent calc(50% - 2px),#e5303a calc(50% - 2px),#e5303a calc(50% + 2px),transparent calc(50% + 2px))}
+.slot b{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:#fff;font:700 16px Arial,sans-serif;padding:4px}
+.slot.noimg b{display:flex}.slot.noimg img{display:none}
+.hl{position:absolute;z-index:3;pointer-events:none;opacity:0}
+.hl.p{width:122px;height:200px;top:811px;border-radius:20px}
+.hl.b{width:108px;height:63px;top:653px;border-radius:4px}
+.hl.on{opacity:1;animation:pulse 1s ease-in-out infinite alternate}
+.team{position:absolute;z-index:4;top:576px;width:588px;height:48px;text-align:center;color:#fff;font:700 28px/48px 'Segoe UI',Arial,sans-serif;text-transform:uppercase;white-space:nowrap;overflow:hidden;background:#06275c}
+.team:empty,#timer:empty{display:none}
+#tb{left:37px;border-radius:0 24px 0 0;border-bottom:4px solid #3b82f6}
+#tr{left:1296px;border-radius:24px 0 0 0;border-bottom:4px solid #ef4444}
+#timer{position:absolute;z-index:4;left:892px;top:858px;width:104px;height:104px;border-radius:50%;border:4px solid #fff;text-align:center;color:#fff;font:700 48px/104px Arial,sans-serif;background:#06275c}
+#timer.low{border-color:#ef4444;color:#fca5a5}
+@keyframes enter{0%{opacity:0;transform:translateY(60px) scale(.85);filter:brightness(3) saturate(.3)}60%{opacity:1;filter:brightness(1.6)}100%{transform:none;filter:none}}
+@keyframes drift{from{transform:scale(1.02) translateY(0)}to{transform:scale(1.12) translateY(-4px)}}
+@keyframes shine{0%,70%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+@keyframes pulse{from{box-shadow:0 0 0 2px #facc15,0 0 8px 2px rgba(250,204,21,.4)}to{box-shadow:0 0 0 4px #fde047,0 0 28px 8px rgba(250,204,21,.9)}}
+</style></head><body>
+<div id="stage"><img id="frame" src="draft_pick.png"><div class="team" id="tb"></div><div class="team" id="tr"></div><div id="timer"></div></div>
+<script>
+// === KOORDINAT (hasil ukur dari template 1920x1080) ===
+const PICK_X={b:[73,242,410,579,748],r:[1027,1196,1364,1532,1701]};
+const BAN_X ={b:[37,157,277,397,517],r:[1316,1436,1556,1676,1796]};
+const stage=document.getElementById('stage'),els={},hls={};
+['b','r'].forEach(t=>{for(let i=0;i<5;i++){
+  [['p',PICK_X,'pick'],['b',BAN_X,'ban']].forEach(([k,X,cls])=>{
+    const d=document.createElement('div');d.className='slot '+cls;d.style.left=X[t][i]+'px';
+    d.innerHTML='<img><b></b>';d.querySelector('img').style.animationDelay=(-Math.random()*8)+'s';
+    stage.appendChild(d);els[t+k+i]=d;
+    const h=document.createElement('div');h.className='hl '+k;h.style.left=X[t][i]+'px';
+    stage.appendChild(h);hls[t+k+i]=h;
+  });
+}});
+const file=n=>n.toLowerCase().replace(/[^a-z0-9]/g,'');
+let last={};
+function render(s){
+  for(const k in els){
+    const v=s[k],el=els[k];
+    if(v!==last[k]){
+      el.classList.remove('on');
+      if(v){
+        const img=el.querySelector('img');el.classList.remove('noimg');
+        el.querySelector('b').textContent=v;
+        img.onerror=()=>el.classList.add('noimg');
+        img.src='heroes/'+file(v)+'.png';
+        setTimeout(()=>el.classList.add('on'),30);
+      }
+    }
+    hls[k].classList.toggle('on',s._cur===k&&!v);
+  }
+  last={...s};
+  document.getElementById('tb').textContent=s._tb||'';
+  document.getElementById('tr').textContent=s._tr||'';
+  const t=document.getElementById('timer'),left=s._end?Math.max(0,Math.ceil((s._end-Date.now()-skew)/1000)):null;
+  t.textContent=left===null?'':left;
+  t.classList.toggle('low',left!==null&&left<=10);
+}
+let skew=0;   // selisih jam server dan jam komputer ini
+function poll(){fetch('/state',{cache:'no-store'}).then(r=>{skew=(+r.headers.get('X-Now')||Date.now())-Date.now();return r.json()}).then(render).catch(()=>{})}
+setInterval(poll,300);poll();
+</script></body></html>
